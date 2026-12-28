@@ -88,9 +88,60 @@ jobs:
           fi
           echo "Temporary debug keystore is ready."
 
+      - name: Prepare Firebase google-services.json
+        id: google_services
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CREATED_FROM_SECRET="false"
+          TARGET="app/google-services.json"
+
+          if [ -f "$TARGET" ] && [ -s "$TARGET" ]; then
+            echo "Found existing ${TARGET} in repository."
+          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            mkdir -p app
+            printf '%s' "$GOOGLE_SERVICES_JSON" > "$TARGET"
+            CREATED_FROM_SECRET="true"
+            echo "Wrote ${TARGET} from GOOGLE_SERVICES_JSON secret."
+          else
+            echo "::error::Missing app/google-services.json. Either commit app/google-services.json to a private repo or add its JSON contents as the GOOGLE_SERVICES_JSON repository secret (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+          echo "created_from_secret=${CREATED_FROM_SECRET}" >> "$GITHUB_OUTPUT"
+
+          python3 - <<'PY'
+          import json, sys
+          path = "app/google-services.json"
+          try:
+              with open(path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception:
+              print("::error::app/google-services.json is not valid JSON.")
+              sys.exit(1)
+
+          clients = data.get("client", []) if isinstance(data, dict) else []
+          has_web_oauth = any(
+              any(o.get("client_type") == 3 for o in c.get("oauth_client", []))
+              for c in clients
+              if isinstance(c, dict)
+          )
+          if not has_web_oauth:
+              print("::error::app/google-services.json is missing a Web OAuth client (client_type: 3), which is required to generate default_web_client_id.")
+              sys.exit(1)
+          print("Validated app/google-services.json (Web OAuth client present).")
+          PY
+
       - name: Build debug APK
         shell: bash
         run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Clean up temporary google-services.json
+        if: ${{ always() && steps.google_services.outputs.created_from_secret == 'true' }}
+        shell: bash
+        run: rm -f app/google-services.json
 
       - name: Verify debug APK
         id: verify_apk
