@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name">Field Visit Workflow</string>
+    <string name="nav_field_visit">Field Visit</string>
+    <string name="nav_master_data">Master Excel</string>
+    <string name="nav_analytics">Summary</string>
+
+    <string name="mr_name_label">MR Name</string>
+    <string name="consumer_no_label">Consumer No</string>
+    <string name="consumer_name_label">Consumer Name</string>
+    <string name="address_section_title">1. Address (Village Name)</string>
+    <string name="village_name_hint">Enter Village Name</string>
+    <string name="mobile_section_title">2. Mobile No</string>
+    <string name="dtr_section_title">3. DTR No</string>
+    <string name="connection_status_title">4. Connection Status</string>
+
+    <string name="status_correct">Correct</string>
+    <string name="status_wrong">Wrong</string>
+    <string name="status_ok">Ok</string>
+    <string name="status_not_ok">Not Ok</string>
+    <string name="status_running">Running</string>
+    <string name="status_tdc">TDC</string>
+
+    <string name="enter_mobile_hint">Enter New Mobile No</string>
+    <string name="enter_dtr_hint">Enter Correct DTR No</string>
+    <string name="enter_meter_reading_hint">Enter Billed Meter Reading (kWh)</string>
+    <string name="enter_smart_meter_hint">Enter Smart Meter No</string>
+    <string name="enter_master_consumer_hint">Enter Master Consumer No</string>
+
+    <string name="tdc_reason_not_use">1. Not use</string>
+    <string name="tdc_reason_not_found">2. Not found / Not exist / Duplicate</string>
+    <string name="tdc_reason_smart_meter">3. Smart meter no not entry</string>
+    <string name="tdc_reason_running_other">4. TDC but running from another consumer</string>
+
+    <string name="capture_photo">Take Photo</string>
+    <string name="pick_photo">Gallery Photo</string>
+    <string name="retake_photo">Retake</string>
+    <string name="save_inspection">Save Inspection</string>
+    <string name="save_and_next">Save &amp; Next</string>
+    <string name="import_excel">Import Excel (.xlsx / .csv)</string>
+    <string name="export_xlsx">Export Report (.xlsx)</string>
+    <string name="export_csv">Export CSV</string>
+    <string name="download_template">Save Sample Template (.xlsx)</string>
+    <string name="load_sample_data">Load Sample Master List</string>
+    <string name="add_consumer_manual">Add Consumer</string>
+</resources>

@@ -1,0 +1,455 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMrId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 40 && id.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidBucketKey(key) {
+      return key is string && key.size() >= 32 && key.size() <= 64 && key.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string &&
+             emailKey.size() >= 5 &&
+             emailKey.size() <= 160 &&
+             emailKey.matches('^[a-z0-9._+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isMasterAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true && (
+               (exists(/databases/$(database)/documents/master_admins/$(request.auth.token.email.lower())) &&
+                get(/databases/$(database)/documents/master_admins/$(request.auth.token.email.lower())).data.active == true) ||
+               (request.auth.token.email.lower() == 'mithunbasak56@gmail.com' &&
+                !exists(/databases/$(database)/documents/master_admins/mithunbasak56@gmail.com))
+             );
+    }
+
+    function isValidMasterAdminDoc(data) {
+      return isValidEmailKey(data.email) &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.active is bool &&
+             data.isPrimary is bool &&
+             data.addedByEmail is string && data.addedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.mrName is string && data.mrName.size() <= 120 &&
+             data.role in ['MR'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMrAccount(data) {
+      return isValidMrId(data.mrLoginId) &&
+             data.mrName is string && data.mrName.size() >= 1 && data.mrName.size() <= 120 &&
+             data.passwordSalt is string && data.passwordSalt.size() >= 12 && data.passwordSalt.size() <= 64 &&
+             data.passwordVerifier is string && data.passwordVerifier.size() >= 32 && data.passwordVerifier.size() <= 128 &&
+             data.encryptedBucketKey is string && data.encryptedBucketKey.size() >= 20 && data.encryptedBucketKey.size() <= 256 &&
+             data.active is bool &&
+             data.createdByEmail is string && data.createdByEmail.size() <= 160 &&
+             (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+             (!('credentialSource' in data) || data.credentialSource in ['MASTER', 'MR_SELF']) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMasterSecret(data) {
+      return isValidBucketKey(data.bucketKey) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMrRoster(data) {
+      return isValidMrId(data.rosterId) &&
+             data.mrName is string && data.mrName.size() >= 1 && data.mrName.size() <= 120 &&
+             data.linkedMrLoginId is string && data.linkedMrLoginId.size() <= 40 &&
+             (data.linkedMrLoginId == '' || isValidMrId(data.linkedMrLoginId)) &&
+             data.consumerCount is int && data.consumerCount >= 0 && data.consumerCount <= 100000 &&
+             data.updatedByEmail is string && data.updatedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAllocatedConsumer(data, expectedBucketKey) {
+      return isValidBucketKey(data.bucketKey) &&
+             data.bucketKey == expectedBucketKey &&
+             isValidMrId(data.assignedMrLoginId) &&
+             data.assignedMrName is string && data.assignedMrName.size() >= 1 && data.assignedMrName.size() <= 120 &&
+             data.consumerNo is string && data.consumerNo.size() >= 1 && data.consumerNo.size() <= 80 &&
+             data.consumerName is string && data.consumerName.size() >= 1 && data.consumerName.size() <= 160 &&
+             data.masterAddress is string && data.masterAddress.size() <= 240 &&
+             data.masterVillage is string && data.masterVillage.size() <= 120 &&
+             data.masterMobileNo is string && data.masterMobileNo.size() <= 30 &&
+             data.masterDtrNo is string && data.masterDtrNo.size() <= 80 &&
+             data.masterMeterNo is string && data.masterMeterNo.size() <= 80 &&
+             data.masterCategory is string && data.masterCategory.size() <= 60 &&
+             data.masterLoad is string && data.masterLoad.size() <= 40 &&
+             data.masterConnectionStatus is string && data.masterConnectionStatus.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFieldResponse(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.submittedByEmail is string && data.submittedByEmail.size() <= 160 &&
+             data.submittedByName is string && data.submittedByName.size() <= 120 &&
+             (!('mrLoginId' in data) || (data.mrLoginId is string && data.mrLoginId.size() <= 40)) &&
+             data.mrName is string && data.mrName.size() >= 1 && data.mrName.size() <= 120 &&
+             data.consumerNo is string && data.consumerNo.size() >= 1 && data.consumerNo.size() <= 80 &&
+             data.consumerName is string && data.consumerName.size() >= 1 && data.consumerName.size() <= 160 &&
+             data.masterCategory is string && data.masterCategory.size() <= 60 &&
+             data.masterLoad is string && data.masterLoad.size() <= 40 &&
+             data.masterConnectionStatus is string && data.masterConnectionStatus.size() <= 60 &&
+             data.masterAddress is string && data.masterAddress.size() <= 240 &&
+             data.masterVillage is string && data.masterVillage.size() <= 120 &&
+             data.visitedVillage is string && data.visitedVillage.size() >= 1 && data.visitedVillage.size() <= 120 &&
+             data.masterMobileNo is string && data.masterMobileNo.size() <= 30 &&
+             data.mobileStatus in ['', 'CORRECT', 'WRONG'] &&
+             data.correctedMobileNo is string && data.correctedMobileNo.size() <= 30 &&
+             data.masterDtrNo is string && data.masterDtrNo.size() <= 80 &&
+             data.dtrStatus in ['', 'OK', 'NOT_OK'] &&
+             data.correctedDtrNo is string && data.correctedDtrNo.size() <= 80 &&
+             data.masterMeterNo is string && data.masterMeterNo.size() <= 80 &&
+             data.connectionStatus in ['RUNNING', 'TDC'] &&
+             data.meterReading is string && data.meterReading.size() <= 40 &&
+             data.tdcReason in ['', 'NOT_USE', 'NOT_FOUND_OR_DUPLICATE', 'SMART_METER_NOT_ENTRY', 'RUNNING_FROM_ANOTHER'] &&
+             data.smartMeterNo is string && data.smartMeterNo.size() <= 80 &&
+             data.masterConsumerNo is string && data.masterConsumerNo.size() <= 80 &&
+             data.latitude is string && data.latitude.size() <= 40 &&
+             data.longitude is string && data.longitude.size() <= 40 &&
+             data.locationAccuracyMeters is string && data.locationAccuracyMeters.size() <= 30 &&
+             (!('photoThumbnailBase64' in data) || (data.photoThumbnailBase64 is string && data.photoThumbnailBase64.size() <= 160000)) &&
+             data.hasPhoto is bool &&
+             data.remarks is string && data.remarks.size() <= 500 &&
+             data.reviewStatus in ['PENDING_REVIEW', 'VERIFIED', 'RECHECK'] &&
+             data.reviewNote is string && data.reviewNote.size() <= 400 &&
+             data.reviewedByEmail is string && data.reviewedByEmail.size() <= 160 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('reviewedAt' in data) || (data.reviewedAt is timestamp && data.reviewedAt <= request.time));
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isMasterAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isMasterAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'mrName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'mrName', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'mrName', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /master_admins/{emailKey} {
+      // Signed-in users can check only their own email doc to resolve Admin vs MR portal; Master Admin can list & manage all.
+      allow get: if isMasterAdmin() ||
+                    (isSignedIn() &&
+                     request.auth.token.email_verified == true &&
+                     isValidEmailKey(emailKey) &&
+                     request.auth.token.email.lower() == emailKey);
+      allow list: if isMasterAdmin();
+
+      allow create: if isMasterAdmin() &&
+                       isValidEmailKey(emailKey) &&
+                       incoming().email == emailKey &&
+                       incoming().keys().hasAll([
+                         'email', 'displayName', 'active', 'isPrimary', 'addedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'email', 'displayName', 'active', 'isPrimary', 'addedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMasterAdminDoc(incoming());
+
+      allow update: if isMasterAdmin() &&
+                       isValidEmailKey(emailKey) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidMasterAdminDoc(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'active', 'isPrimary', 'addedByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isMasterAdmin() &&
+                       isValidEmailKey(emailKey) &&
+                       request.auth.token.email.lower() != emailKey;
+    }
+
+    match /mr_accounts/{mrLoginId} {
+      // MRs can fetch a specific known mrLoginId to verify password or check availability; Master can list/manage all accounts.
+      allow get: if isMasterAdmin() || (isSignedIn() && isValidMrId(mrLoginId));
+      allow list: if isMasterAdmin();
+
+      allow create: if isValidMrId(mrLoginId) &&
+                       incoming().mrLoginId == mrLoginId &&
+                       isValidMrAccount(incoming()) && (
+                         (isMasterAdmin() &&
+                          incoming().keys().hasAll([
+                            'mrLoginId', 'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'active', 'createdByEmail', 'createdAt', 'updatedAt'
+                          ]) &&
+                          incoming().keys().hasOnly([
+                            'mrLoginId', 'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'active', 'createdByEmail',
+                            'ownerUid', 'credentialSource', 'createdAt', 'updatedAt'
+                          ])) ||
+                         (isSignedIn() &&
+                          !exists(/databases/$(database)/documents/mr_accounts/$(mrLoginId)) &&
+                          incoming().ownerUid == request.auth.uid &&
+                          incoming().credentialSource == 'MR_SELF' &&
+                          incoming().active == true &&
+                          incoming().keys().hasAll([
+                            'mrLoginId', 'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'active', 'createdByEmail',
+                            'ownerUid', 'credentialSource', 'createdAt', 'updatedAt'
+                          ]) &&
+                          incoming().keys().hasOnly([
+                            'mrLoginId', 'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'active', 'createdByEmail',
+                            'ownerUid', 'credentialSource', 'createdAt', 'updatedAt'
+                          ]))
+                       );
+
+      allow update: if isValidMrId(mrLoginId) &&
+                       isValidMrAccount(incoming()) &&
+                       incoming().mrLoginId == existing().mrLoginId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isMasterAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'active', 'createdByEmail',
+                            'ownerUid', 'credentialSource', 'updatedAt'
+                          ])) ||
+                         (isSignedIn() &&
+                          existing().get('ownerUid', '') == request.auth.uid &&
+                          existing().active == true &&
+                          incoming().ownerUid == existing().get('ownerUid', '') &&
+                          incoming().active == existing().active &&
+                          incoming().credentialSource == 'MR_SELF' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mrName', 'passwordSalt', 'passwordVerifier',
+                            'encryptedBucketKey', 'createdByEmail', 'credentialSource', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isMasterAdmin() && isValidMrId(mrLoginId);
+
+      match /master_secrets/{secretId} {
+        allow get, list: if isMasterAdmin();
+        allow create: if isValidId(secretId) &&
+                         incoming().keys().hasAll(['bucketKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['bucketKey', 'createdAt', 'updatedAt']) &&
+                         isValidMasterSecret(incoming()) && (
+                           isMasterAdmin() ||
+                           (isSignedIn() &&
+                            secretId == 'key' &&
+                            isValidMrId(mrLoginId) &&
+                            !exists(/databases/$(database)/documents/mr_accounts/$(mrLoginId)/master_secrets/key) &&
+                            getAfter(/databases/$(database)/documents/mr_accounts/$(mrLoginId)).data.ownerUid == request.auth.uid)
+                         );
+        allow update: if isMasterAdmin() &&
+                         isValidId(secretId) &&
+                         isValidMasterSecret(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bucketKey', 'updatedAt']);
+        allow delete: if isMasterAdmin() && isValidId(secretId);
+      }
+    }
+
+    match /mr_roster/{rosterId} {
+      // Non-sensitive division MR directory: signed-in MRs can view MR names to select & self-register credentials.
+      allow get, list: if isSignedIn();
+
+      allow create: if isValidMrId(rosterId) &&
+                       incoming().rosterId == rosterId &&
+                       incoming().keys().hasAll([
+                         'rosterId', 'mrName', 'linkedMrLoginId', 'consumerCount',
+                         'updatedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'rosterId', 'mrName', 'linkedMrLoginId', 'consumerCount',
+                         'updatedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMrRoster(incoming()) && (
+                         isMasterAdmin() ||
+                         (isSignedIn() &&
+                          incoming().linkedMrLoginId != '' &&
+                          isValidMrId(incoming().linkedMrLoginId) &&
+                          getAfter(/databases/$(database)/documents/mr_accounts/$(incoming().linkedMrLoginId)).data.ownerUid == request.auth.uid)
+                       );
+
+      allow update: if isValidMrId(rosterId) &&
+                       incoming().rosterId == existing().rosterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidMrRoster(incoming()) && (
+                         (isMasterAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mrName', 'linkedMrLoginId', 'consumerCount', 'updatedByEmail', 'updatedAt'
+                          ])) ||
+                         (isSignedIn() &&
+                          incoming().linkedMrLoginId != '' &&
+                          isValidMrId(incoming().linkedMrLoginId) &&
+                          (existing().linkedMrLoginId == '' ||
+                           get(/databases/$(database)/documents/mr_accounts/$(existing().linkedMrLoginId)).data.get('ownerUid', '') == request.auth.uid) &&
+                          getAfter(/databases/$(database)/documents/mr_accounts/$(incoming().linkedMrLoginId)).data.ownerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'mrName', 'linkedMrLoginId', 'updatedByEmail', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isMasterAdmin() && isValidMrId(rosterId);
+    }
+
+    match /mr_buckets/{mrBucketKey} {
+      allow read, write: if isMasterAdmin();
+
+      match /consumers/{consumerDocId} {
+        allow get: if isMasterAdmin() || (isSignedIn() && isValidBucketKey(mrBucketKey) && isValidId(consumerDocId) && (resource == null || existing().bucketKey == mrBucketKey));
+        allow list: if isMasterAdmin() || (isSignedIn() && isValidBucketKey(mrBucketKey) && resource.data.bucketKey == mrBucketKey);
+
+        allow create: if isMasterAdmin() &&
+                         isValidBucketKey(mrBucketKey) &&
+                         isValidId(consumerDocId) &&
+                         incoming().keys().hasAll([
+                           'bucketKey', 'assignedMrLoginId', 'assignedMrName',
+                           'consumerNo', 'consumerName', 'masterAddress', 'masterVillage',
+                           'masterMobileNo', 'masterDtrNo', 'masterMeterNo',
+                           'masterCategory', 'masterLoad', 'masterConnectionStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'bucketKey', 'assignedMrLoginId', 'assignedMrName',
+                           'consumerNo', 'consumerName', 'masterAddress', 'masterVillage',
+                           'masterMobileNo', 'masterDtrNo', 'masterMeterNo',
+                           'masterCategory', 'masterLoad', 'masterConnectionStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAllocatedConsumer(incoming(), mrBucketKey);
+
+        allow update: if isMasterAdmin() &&
+                         isValidBucketKey(mrBucketKey) &&
+                         isValidId(consumerDocId) &&
+                         isValidAllocatedConsumer(incoming(), mrBucketKey) &&
+                         incoming().bucketKey == existing().bucketKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'assignedMrLoginId', 'assignedMrName',
+                           'consumerNo', 'consumerName', 'masterAddress', 'masterVillage',
+                           'masterMobileNo', 'masterDtrNo', 'masterMeterNo',
+                           'masterCategory', 'masterLoad', 'masterConnectionStatus',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isMasterAdmin() && isValidBucketKey(mrBucketKey) && isValidId(consumerDocId);
+      }
+    }
+
+    match /field_responses/{responseId} {
+      allow get: if isSignedIn() && isValidId(responseId) && (isMasterAdmin() || resource == null || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isMasterAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(responseId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().reviewStatus == 'PENDING_REVIEW' &&
+                       incoming().reviewNote == '' &&
+                       incoming().reviewedByEmail == '' &&
+                       !('reviewedAt' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'submittedByEmail', 'submittedByName', 'mrName',
+                         'consumerNo', 'consumerName', 'masterCategory', 'masterLoad',
+                         'masterConnectionStatus', 'masterAddress', 'masterVillage',
+                         'visitedVillage', 'masterMobileNo', 'mobileStatus', 'correctedMobileNo',
+                         'masterDtrNo', 'dtrStatus', 'correctedDtrNo', 'masterMeterNo',
+                         'connectionStatus', 'meterReading', 'tdcReason', 'smartMeterNo',
+                         'masterConsumerNo', 'latitude', 'longitude', 'locationAccuracyMeters',
+                         'hasPhoto', 'remarks', 'reviewStatus', 'reviewNote',
+                         'reviewedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'submittedByEmail', 'submittedByName', 'mrLoginId', 'mrName',
+                         'consumerNo', 'consumerName', 'masterCategory', 'masterLoad',
+                         'masterConnectionStatus', 'masterAddress', 'masterVillage',
+                         'visitedVillage', 'masterMobileNo', 'mobileStatus', 'correctedMobileNo',
+                         'masterDtrNo', 'dtrStatus', 'correctedDtrNo', 'masterMeterNo',
+                         'connectionStatus', 'meterReading', 'tdcReason', 'smartMeterNo',
+                         'masterConsumerNo', 'latitude', 'longitude', 'locationAccuracyMeters',
+                         'photoThumbnailBase64', 'hasPhoto', 'remarks', 'reviewStatus', 'reviewNote',
+                         'reviewedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFieldResponse(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(responseId) &&
+                       isValidFieldResponse(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Master Admin reviews, verifies, or flags an MR submission
+                         (isMasterAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'reviewStatus', 'reviewNote', 'reviewedByEmail', 'reviewedAt', 'updatedAt'
+                          ])) ||
+                         // Action 2: Submitting MR updates their response (locked once VERIFIED)
+                         (existing().userId == request.auth.uid &&
+                          existing().reviewStatus != 'VERIFIED' &&
+                          incoming().reviewStatus == 'PENDING_REVIEW' &&
+                          incoming().reviewNote == existing().reviewNote &&
+                          incoming().reviewedByEmail == existing().reviewedByEmail &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'submittedByEmail', 'submittedByName', 'mrLoginId', 'mrName',
+                            'consumerName', 'masterCategory', 'masterLoad',
+                            'masterConnectionStatus', 'masterAddress', 'masterVillage',
+                            'visitedVillage', 'masterMobileNo', 'mobileStatus', 'correctedMobileNo',
+                            'masterDtrNo', 'dtrStatus', 'correctedDtrNo', 'masterMeterNo',
+                            'connectionStatus', 'meterReading', 'tdcReason', 'smartMeterNo',
+                            'masterConsumerNo', 'latitude', 'longitude', 'locationAccuracyMeters',
+                            'photoThumbnailBase64', 'hasPhoto', 'remarks', 'reviewStatus', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(responseId) &&
+                       (isMasterAdmin() || (existing().userId == request.auth.uid && existing().reviewStatus != 'VERIFIED'));
+    }
+  }
+}

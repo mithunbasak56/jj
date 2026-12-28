@@ -1,0 +1,8 @@
+{
+  "name": "Field Visit Workflow",
+  "description": "Barpeta Electrical Sub Division field visit verification, Excel master list sync, MR login allotment, and Master review workflow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

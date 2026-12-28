@@ -1,0 +1,521 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated field MR or master reviewer profile.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the signed-in Google user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email address."
+        },
+        "mrName": {
+          "type": "string",
+          "description": "Active Meter Reader display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["MR"],
+          "description": "Client-assigned role (always MR on client writes)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "email", "mrName", "role", "createdAt", "updatedAt"]
+    },
+    "MrAccount": {
+      "title": "MR Login Account",
+      "description": "Master-managed or MR-self-created unique login ID and salted PBKDF2 password verifier with encrypted allotment bucket key for each Meter Reader.",
+      "type": "object",
+      "properties": {
+        "mrLoginId": {
+          "type": "string",
+          "description": "Unique lowercase MR login identifier."
+        },
+        "mrName": {
+          "type": "string",
+          "description": "Display name of the Meter Reader."
+        },
+        "passwordSalt": {
+          "type": "string",
+          "description": "Base64 random salt for PBKDF2-HMAC-SHA256 verification."
+        },
+        "passwordVerifier": {
+          "type": "string",
+          "description": "SHA-256 commitment of PBKDF2-HMAC-SHA256 derived key (never plaintext)."
+        },
+        "encryptedBucketKey": {
+          "type": "string",
+          "description": "AES-256-GCM encrypted consumer bucket key unlocked only with the MR password."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this MR login account is enabled."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "description": "Email of the Master Admin or MR that created/updated the account."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the MR who self-created or owns this login credential (empty if Master-only)."
+        },
+        "credentialSource": {
+          "type": "string",
+          "enum": ["MASTER", "MR_SELF"],
+          "description": "Whether the credential was set by Master Admin or self-created/updated by the MR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when MR account was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when MR account was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "mrLoginId",
+        "mrName",
+        "passwordSalt",
+        "passwordVerifier",
+        "encryptedBucketKey",
+        "active",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MrMasterSecret": {
+      "title": "Master Bucket Key Secret",
+      "description": "Master-only readable document storing the MR bucket key so Master can allot consumers without knowing MR passwords.",
+      "type": "object",
+      "properties": {
+        "bucketKey": {
+          "type": "string",
+          "description": "Unguessable 256-bit bucket identifier for the MR's allotted consumers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["bucketKey", "createdAt", "updatedAt"]
+    },
+    "MrRosterEntry": {
+      "title": "MR Roster Entry",
+      "description": "Non-sensitive division MR directory listing MR names and their currently linked MR Login ID.",
+      "type": "object",
+      "properties": {
+        "rosterId": {
+          "type": "string",
+          "description": "Normalized slug ID for the MR Name."
+        },
+        "mrName": {
+          "type": "string",
+          "description": "Meter Reader display name."
+        },
+        "linkedMrLoginId": {
+          "type": "string",
+          "description": "MR Login ID linked to this MR (empty if not yet claimed)."
+        },
+        "consumerCount": {
+          "type": "integer",
+          "description": "Number of consumers associated with this MR in Master Excel."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Email of Master or MR that updated the roster link."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": ["rosterId", "mrName", "linkedMrLoginId", "consumerCount", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "AllocatedConsumer": {
+      "title": "Master Allotted Consumer",
+      "description": "Master-assigned consumer record scoped strictly to one MR login bucket.",
+      "type": "object",
+      "properties": {
+        "bucketKey": {
+          "type": "string",
+          "description": "Bucket identifier matching parent mrBucketKey."
+        },
+        "assignedMrLoginId": {
+          "type": "string",
+          "description": "Unique MR login ID this consumer is allotted to."
+        },
+        "assignedMrName": {
+          "type": "string",
+          "description": "MR Name associated with this allotment."
+        },
+        "consumerNo": {
+          "type": "string",
+          "description": "Unique utility consumer number."
+        },
+        "consumerName": {
+          "type": "string",
+          "description": "Consumer full name."
+        },
+        "masterAddress": {
+          "type": "string",
+          "description": "Master address."
+        },
+        "masterVillage": {
+          "type": "string",
+          "description": "Master village."
+        },
+        "masterMobileNo": {
+          "type": "string",
+          "description": "Master mobile number."
+        },
+        "masterDtrNo": {
+          "type": "string",
+          "description": "Master DTR number."
+        },
+        "masterMeterNo": {
+          "type": "string",
+          "description": "Master meter serial number."
+        },
+        "masterCategory": {
+          "type": "string",
+          "description": "Consumer tariff category."
+        },
+        "masterLoad": {
+          "type": "string",
+          "description": "Connected load."
+        },
+        "masterConnectionStatus": {
+          "type": "string",
+          "description": "Master connection status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on allotment (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on latest allotment update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "bucketKey",
+        "assignedMrLoginId",
+        "assignedMrName",
+        "consumerNo",
+        "consumerName",
+        "masterAddress",
+        "masterVillage",
+        "masterMobileNo",
+        "masterDtrNo",
+        "masterMeterNo",
+        "masterCategory",
+        "masterLoad",
+        "masterConnectionStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FieldResponse": {
+      "title": "Field Inspection Response",
+      "description": "Submitted consumer field inspection record synced from an MR device for central review.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting Google session."
+        },
+        "submittedByEmail": {
+          "type": "string",
+          "description": "Email of the submitting Google account."
+        },
+        "submittedByName": {
+          "type": "string",
+          "description": "Google display name of the submitting user."
+        },
+        "mrLoginId": {
+          "type": "string",
+          "description": "Unique MR Login ID used during submission."
+        },
+        "mrName": {
+          "type": "string",
+          "description": "MR Name associated with the consumer inspection."
+        },
+        "consumerNo": {
+          "type": "string",
+          "description": "Unique utility consumer number."
+        },
+        "consumerName": {
+          "type": "string",
+          "description": "Consumer full name from master sheet."
+        },
+        "masterCategory": {
+          "type": "string",
+          "description": "Tariff/consumer category from master sheet."
+        },
+        "masterLoad": {
+          "type": "string",
+          "description": "Connected/sanctioned load from master sheet."
+        },
+        "masterConnectionStatus": {
+          "type": "string",
+          "description": "Original connection status from master sheet."
+        },
+        "masterAddress": {
+          "type": "string",
+          "description": "Master address."
+        },
+        "masterVillage": {
+          "type": "string",
+          "description": "Master village name."
+        },
+        "visitedVillage": {
+          "type": "string",
+          "description": "Verified village name entered during field visit."
+        },
+        "masterMobileNo": {
+          "type": "string",
+          "description": "Master mobile number."
+        },
+        "mobileStatus": {
+          "type": "string",
+          "enum": ["", "CORRECT", "WRONG"],
+          "description": "Verification status of mobile number."
+        },
+        "correctedMobileNo": {
+          "type": "string",
+          "description": "Updated mobile number if marked WRONG."
+        },
+        "masterDtrNo": {
+          "type": "string",
+          "description": "Master DTR number."
+        },
+        "dtrStatus": {
+          "type": "string",
+          "enum": ["", "OK", "NOT_OK"],
+          "description": "Verification status of DTR number."
+        },
+        "correctedDtrNo": {
+          "type": "string",
+          "description": "Updated DTR number if marked NOT_OK."
+        },
+        "masterMeterNo": {
+          "type": "string",
+          "description": "Master meter serial number."
+        },
+        "connectionStatus": {
+          "type": "string",
+          "enum": ["RUNNING", "TDC"],
+          "description": "Verified field connection status."
+        },
+        "meterReading": {
+          "type": "string",
+          "description": "Billed meter reading (kWh) when Running."
+        },
+        "tdcReason": {
+          "type": "string",
+          "enum": ["", "NOT_USE", "NOT_FOUND_OR_DUPLICATE", "SMART_METER_NOT_ENTRY", "RUNNING_FROM_ANOTHER"],
+          "description": "TDC classification reason when TDC."
+        },
+        "smartMeterNo": {
+          "type": "string",
+          "description": "Entered smart meter number when TDC reason is SMART_METER_NOT_ENTRY."
+        },
+        "masterConsumerNo": {
+          "type": "string",
+          "description": "Master consumer number when TDC reason is RUNNING_FROM_ANOTHER."
+        },
+        "latitude": {
+          "type": "string",
+          "description": "Captured GPS latitude."
+        },
+        "longitude": {
+          "type": "string",
+          "description": "Captured GPS longitude."
+        },
+        "locationAccuracyMeters": {
+          "type": "string",
+          "description": "GPS horizontal accuracy in meters."
+        },
+        "photoThumbnailBase64": {
+          "type": "string",
+          "description": "Optional compressed JPEG preview encoded as base64 for master review."
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "Whether a meter/site photo was captured."
+        },
+        "remarks": {
+          "type": "string",
+          "description": "Optional field remarks."
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["PENDING_REVIEW", "VERIFIED", "RECHECK"],
+          "description": "Master app review status."
+        },
+        "reviewNote": {
+          "type": "string",
+          "description": "Optional note left by Master Reviewer."
+        },
+        "reviewedByEmail": {
+          "type": "string",
+          "description": "Email of the Master Reviewer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on first upload (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on latest update (FieldValue.serverTimestamp())."
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when reviewed by Master Reviewer."
+        }
+      },
+      "required": [
+        "userId",
+        "submittedByEmail",
+        "submittedByName",
+        "mrName",
+        "consumerNo",
+        "consumerName",
+        "masterCategory",
+        "masterLoad",
+        "masterConnectionStatus",
+        "masterAddress",
+        "masterVillage",
+        "visitedVillage",
+        "masterMobileNo",
+        "mobileStatus",
+        "correctedMobileNo",
+        "masterDtrNo",
+        "dtrStatus",
+        "correctedDtrNo",
+        "masterMeterNo",
+        "connectionStatus",
+        "meterReading",
+        "tdcReason",
+        "smartMeterNo",
+        "masterConsumerNo",
+        "latitude",
+        "longitude",
+        "locationAccuracyMeters",
+        "hasPhoto",
+        "remarks",
+        "reviewStatus",
+        "reviewNote",
+        "reviewedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MasterAdmin": {
+      "title": "Master Admin Email",
+      "description": "Authorized Master Admin Google email entry managed dynamically by an active Master Admin.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Normalized lowercase Google email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Admin label or full name."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this email currently has Master Admin privileges."
+        },
+        "isPrimary": {
+          "type": "boolean",
+          "description": "Whether this email is the primary Master Admin ID."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Email of the Master Admin who added or updated this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["email", "displayName", "active", "isPrimary", "addedByEmail", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile document keyed by Firebase Auth UID."
+    },
+    "/mr_accounts/{mrLoginId}": {
+      "schema": { "$ref": "#/entities/MrAccount" },
+      "description": "Master-managed or MR-self-created MR login accounts keyed by unique mrLoginId."
+    },
+    "/mr_accounts/{mrLoginId}/master_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/MrMasterSecret" },
+      "description": "Master-only readable secret bucket key lookup for consumer allotment."
+    },
+    "/mr_roster/{rosterId}": {
+      "schema": { "$ref": "#/entities/MrRosterEntry" },
+      "description": "Division MR directory linking MR names to active MR login IDs."
+    },
+    "/mr_buckets/{mrBucketKey}/consumers/{consumerDocId}": {
+      "schema": { "$ref": "#/entities/AllocatedConsumer" },
+      "description": "Consumers allotted by Master specifically to the owning MR bucket."
+    },
+    "/master_admins/{emailKey}": {
+      "schema": { "$ref": "#/entities/MasterAdmin" },
+      "description": "Authorized Master Admin Google accounts managed from inside the app."
+    },
+    "/field_responses/{responseId}": {
+      "schema": { "$ref": "#/entities/FieldResponse" },
+      "description": "Single central collection storing field visit responses from all MRs for Master App review."
+    }
+  }
+}
